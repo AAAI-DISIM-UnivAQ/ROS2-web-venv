@@ -14,7 +14,12 @@
 #
 # Start unkernel with URL: https://unkernel.dev/?mem=4096
 # then in the shell to have git client installed:
-# git -v 
+#     git -v 
+# then:
+#     git clone https://github.com/AAAI-DISIM-UnivAQ/ROS2-web-venv.git
+#     cd ROS2-web-venv
+#     bash install.sh
+
 
 set -eo pipefail
 
