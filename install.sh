@@ -11,6 +11,10 @@
 #   bash install.sh --full     # also install rqt, rqt_graph, turtle_tf2_py
 #
 # A log with timings is written to ~/ros2-install.log
+#
+# Start unkernel with URL: https://unkernel.dev/?mem=4096
+# then in the shell to have git client installed:
+# git -v 
 
 set -eo pipefail
 
