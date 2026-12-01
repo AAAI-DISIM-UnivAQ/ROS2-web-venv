@@ -1,0 +1,198 @@
+# HANDOFF: ROS 2 in the browser with unkernel
+
+Plan and current status of the project, as of 2026-12-01.
+Source plan document: https://claude.ai/artifact/QVJ6uHPycSyBbKERFk9Bjv
+
+## Summary
+
+Run the official ROS 2 Jazzy arm64 packages (Ubuntu 24.04, Tier 1) inside [unkernel](https://github.com/pithings/unkernel), which runs unmodified aarch64 Linux binaries in the browser. Everything is served as static files from GitHub Pages, with one VM per student. ROS 2 is not compiled: the image is assembled with `apt`. The first teaching milestone is the original turtlesim, opened as a window in the page, with Python exercises.
+
+### Constraints agreed with the instructor
+
+- **Purpose:** teaching, as soon as possible.
+- **Student language:** Python only (rclpy).
+- **Simulation:** turtlesim first, then Gazebo if the environment can handle it. CoppeliaSim (ZMQ Remote API) may be considered.
+- **Hosting:** GitHub Pages only, so no server.
+- **Development:** the instructor builds it; students use it and contribute through pull requests. The repository becomes public after testing.
+- **Documentation language:** English for everything in the repository.
+- **License:** GPL-3.0-or-later.
+
+### Direct consequences
+
+- Without a server there is no Wisp proxy, so the VM has no Internet access. The ROS packages and their dependencies live in a static apt repository on the same GitHub Pages site; the SDK's `fetchRoutes` redirects `apt` to that URL.
+- With Python only, nobody compiles C++ in the browser, which lowers the performance risk considerably.
+- unkernel opens Wayland and X11 apps as page windows, with OpenGL on WebGL2, so the original turtlesim (Qt) should run as is. To be verified in Phase 0. Fallback: a canvas viewer fed through a bridge.
+- Gazebo becomes worth trying (virtual GPU, up to 4 CPUs), but floating point always runs on the interpreter, so it will be slow. Phase 4 tests it; if it cannot keep up, a 2D JavaScript simulator connected through topics replaces it.
+- CoppeliaSim with the ZMQ Remote API needs an instance reachable over TCP. Without a server, the only option is running it inside the VM (x86-64 through box64), which is unverified and probably slow.
+
+## Verified facts about unkernel
+
+unkernel runs a Linux 7.x kernel compiled to WebAssembly and unmodified **aarch64 (arm64)** user programs on a JIT-backed emulator. Confirmed by booting unkernel.dev: Debian 13 trixie, `uname` aarch64, 4 CPUs. The project started with a riscv64 user space and moved to aarch64 in mid-November 2026.
+
+| Topic | Verified state (README, 2026-12-01) | Effect on the plan |
+| --- | --- | --- |
+| Guest architecture | aarch64 ARMv8.0-A with FP, AdvSIMD, LSE atomics; JIT to WASM | Distribution arm64 packages usable as they are |
+| ROS 2 binaries | Jazzy has official arm64 packages for Ubuntu 24.04 (Tier 1); a community repository (rospian) exists for Debian 13 | No compilation: install with `apt` |
+| Distribution | Alpine 3.24 and Debian 13 ready; systemd also boots Ubuntu 26.10; new distributions are added as erofs images | Minimal Ubuntu 24.04 arm64 image built by us |
+| Disk images | erofs distro image read lazily with Range requests; changes on a persistent data disk in OPFS or IndexedDB | Small base on Pages, persistent workspace |
+| Network | Outbound TCP only (host sockets or Wisp); UDP only for DHCP and DNS; no IPv6, no inbound connections; `fetchRoutes` redirects HTTP URLs; tailnet option | apt served from Pages; RMW over loopback; tailnet to reach robots later |
+| CPU | Up to 4 CPUs on the page, only when the page is cross-origin isolated; otherwise 1 | On Pages, `coi-serviceworker` is needed to get COOP/COEP |
+| Graphics | Wayland and X11 windows in the page; Mesa on WebGL2, Vulkan on WebGPU | turtlesim, rqt and maybe RViz2 as native apps |
+| JS-guest bridge | vsock, pty through `spawn()`, `exec()`, shm, host commands, 9p mounts | Terminal, data bridge, exercise loading |
+| Snapshots | Save and resume a running VM, only with unchanged disks and the same CPU count | Fast start worth evaluating, not guaranteed |
+| Performance | Syscalls and fork close to native; heavy computation much slower; floating point always interpreted | Few nodes at low rates; Gazebo at risk |
+| Maturity | Very fast development: architecture changed in November, kernel built on 2026-11-30 | Pin a version in the repository and keep a fork |
+
+Browser requirements: JSPI, so Chrome or Edge 137+, Firefox 153+, Safari 27+. GitHub Pages cannot set COOP/COEP headers, but the `coi-serviceworker` service worker adds them client side; without it the VM still works on a single CPU.
+
+## Architecture (GitHub Pages only)
+
+Each student runs an unkernel VM in their own browser tab. GitHub Pages only serves static files, and all ROS traffic stays inside the VM.
+
+```
+GitHub Pages
+  web app, minimal Ubuntu 24.04 arm64 erofs image,
+  apt repository with ROS 2 Jazzy arm64 (every file under 100 MB)
+        |  Range reads; apt through fetchRoutes on first start
+        v
+Student's browser (cross-origin isolated with coi-serviceworker)
+  Terminal (xterm.js, ros2)  Editor (CodeMirror, .py)  App windows (Wayland: turtlesim, rqt)  Exercises
+        |
+  unkernel JS SDK: createKernel, vsock, spawn on pty, fetchRoutes, persistent data disk in OPFS
+        |  vsock, pty, Wayland, HTTP to the page
+        v
+  unkernel VM: Linux kernel in WASM, aarch64 user space, up to 4 CPUs
+    Ubuntu 24.04 arm64, official ROS 2 Jazzy, no Internet access
+    ros_web_bridge (rclpy, JSON over vsock) | turtlesim (Qt on Wayland, GL) | student nodes (rclpy) | ros2 CLI, colcon
+    RMW over loopback: Fast DDS LOCALHOST only, local Zenoh as the alternative
+```
+
+GitHub Pages holds three things: the web app; a minimal Ubuntu 24.04 arm64 erofs image, read lazily with Range requests; and a static apt repository with the arm64 `ros-jazzy-*` packages and their dependencies, every file under 100 MB. On first start `apt` installs ROS onto the OPFS data disk, going through `fetchRoutes` to the page itself. From the second start everything is local.
+
+The terminal uses `spawn()` on a pty, so it is a real bash with `ros2`. turtlesim and rqt open as Wayland windows of the page. The bridge is a small rclpy node that forwards over vsock the data the page shows outside the windows, such as exercise status. The student's workspace lives on the data disk, separate from the image; a button exports and imports it as a zip.
+
+## Phases, timing and go/no-go
+
+About 5-7 weeks of work to reach the classroom with turtlesim and exercises 1-9. Phase 0 can start today on unkernel.dev, which already has Debian 13 and Internet access: a few hours are enough to know whether ROS 2 and turtlesim run.
+
+| Phase | Duration (estimate) | Content | Gate at the end |
+| --- | --- | --- | --- |
+| 0. Feasibility | 1-2 weeks | On unkernel.dev (Debian 13): apt install of ROS 2 Jazzy, turtlesim in a window, measurements. Minimal Ubuntu 24.04 arm64 erofs image booted locally with `npx unkernel`. rclpy talker and listener; boot time, RAM, CPUs with and without isolation. No ROS 2 compilation. | **Go/no-go:** rclpy and turtlesim run in the browser. If not, plan B. |
+| 1. Image and hosting | 1-2 weeks | Static apt repository with arm64 `ros-jazzy-*` and dependencies, files under 100 MB. `fetchRoutes` to Pages, install on the OPFS disk, `coi-serviceworker`. GitHub Actions workflow to deploy the page. | |
+| 2. Workbench | 1-2 weeks | Terminal, editor, Wayland windows, exercise loading. `ros_web_bridge` over vsock to check exercises. | Exercises 1-4 completed on a lab PC |
+| 3. Exercises and testing | 2 weeks | Exercises 1-9 with pytest tests and a Check button. Pilot with 3-5 students on Chrome and Firefox. PR template and CI for student contributions. | Release to the course; the repository becomes public |
+| 4. Simulation | after release | Gazebo in the VM; if too slow, a 2D JavaScript simulator. Exercise 10: `/cmd_vel`, `/odom`, `/scan` on a mobile robot. | |
+
+Durations are estimates, not measurements. The quick test on unkernel.dev uses Debian 13 with the rospian community repository, because that image is already available. The final product uses Ubuntu 24.04 with the official packages, the Tier 1 platform for Jazzy.
+
+**Required setting on unkernel.dev:** in Settings > Session > Suspend choose "After 5 min". With the default setting the system freezes as soon as the browser window loses focus, which stops running nodes and installs. Our own page (Phase 2) must handle suspension the same way and tell students about it.
+
+## Plan B (static)
+
+Plan B is ROS2WASM: ROS 2 compiled to WebAssembly, already published for teaching and also hostable on GitHub Pages ([arXiv 2409.09941](https://arxiv.org/abs/2409.09941), [ROSCon 2023 talk](https://roscon.ros.org/2023/talks/ROS_2_On_the_Browser_with_WebAssembly_for_Teaching_Robotics.pdf), [rmw_wasm](https://github.com/ros2wasm/rmw_wasm)).
+
+- **Pros:** no emulation and no disk image of hundreds of MB. Uses RoboStack/emscripten-forge packages and integrates with JupyterLite.
+- **Cons:** based on Humble, with its own middleware (`rmw_wasm`) and a subset of packages. Not a real Linux: no full `ros2` terminal, no `colcon`.
+- **Intended use:** only if Phase 0 fails. With the official arm64 packages usable as they are, the chance of needing it is low. The exercises can be reused almost unchanged.
+
+To check: maintenance status of the project and package versions as of December 2026.
+
+## Exercise path
+
+The exercises follow the official ROS 2 turtlesim tutorials, and turtlesim runs here in its original version, so the existing documentation applies without changes. All exercises are in Python and run inside the same VM.
+
+| # | Topic | Exercise | Technical prerequisite |
+| --- | --- | --- | --- |
+| 1 | Environment and CLI | `ros2 node list`, `ros2 topic echo /turtle1/pose`, `ros2 topic pub` on `cmd_vel` | turtlesim window, terminal |
+| 2 | Publisher | rclpy node that makes the turtle draw a square | Editor, persistence |
+| 3 | Subscriber | Node that reads the pose and stops at the border | Same |
+| 4 | Services | `/spawn`, `/kill`, `/teleport_absolute`, `/set_pen`; Python client | Original turtlesim |
+| 5 | Parameters | Background colour as a parameter, `ros2 param`, rqt | rqt window |
+| 6 | Launch | Python launch file with two turtles | `ros2 launch` |
+| 7 | Actions | `rotate_absolute` with a Python action client | Original turtlesim |
+| 8 | tf2 | One turtle follows another (tf2 turtlesim tutorial) | `turtle_tf2_py` |
+| 9 | Package | `ament_python` package created with `ros2 pkg create` and built with `colcon` | colcon in the image |
+| 10 | Mobile robot | `/cmd_vel`, `/odom`, `/scan`: obstacle avoidance | Phase 4 (Gazebo or 2D simulator) |
+
+Each exercise is a folder with instructions, starter files and an automated test (pytest with rclpy). The page offers "Load exercise" and "Check".
+
+## Repository layout and student contributions
+
+A single repository, `ROS2-web-venv`: GitHub Actions publishes the page to Pages; the ROS image is built in a separate pipeline.
+
+```
+ROS2-web-venv/
+  web/            # Vite + TypeScript app: terminal, CodeMirror editor, Wayland windows
+  bridge/         # ros_web_bridge (Python, guest): rclpy <-> JSON over vsock
+  image/          # arm64 Dockerfile, minimal Ubuntu 24.04 rootfs -> erofs (erofs-utils)
+  apt-repo/       # script that downloads arm64 ros-jazzy-* + dependencies and builds the static repo
+  exercises/      # 01-cli ... 10-mobile: instructions, starter code, pytest tests
+  sim/            # phase 4: Gazebo launch or 2D JavaScript simulator
+  vendor/unkernel # pinned version (locked npm package and fork)
+  .github/        # workflows: web build + Pages deploy; image and apt repo build
+```
+
+Rules for student pull requests:
+
+- Contributions mostly target `exercises/` and `web/`. PR template with a checklist: green pytest run and a screenshot.
+- CI on every PR: lint, bridge tests in Node with headless unkernel, a VM smoke boot with one exercise.
+- `image/` and `apt-repo/` are reserved to the instructor: changing them invalidates the installs already on students' disks.
+- Licenses: the project is GPL-3.0-or-later; unkernel's kernel and emulator are GPL-2.0 and its JS SDK is MIT; ROS 2 is mostly Apache-2.0.
+
+## Risks
+
+With aarch64 the biggest risk, compiling ROS 2, is gone. Three risks remain to be measured in Phase 0: speed of Python and rclpy under emulation, size of the apt repository on Pages, and turtlesim behaviour on Wayland.
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Slow Python and rclpy: interpreted startup, floating point always interpreted | High | Measure in Phase 0; 4 CPUs with coi-serviceworker; low rates (10-30 Hz); snapshot of a booted VM if the disks allow it |
+| apt repository too large for Pages (about 1 GB per site, 100 MB per file) | Medium | Only `ros-jazzy-ros-base`, `turtlesim`, `rqt`, `turtle-tf2-py` and dependencies; measure the size in Phase 1 |
+| Slow first install (apt under emulation) | Medium | Happens once, then persists in OPFS; progress bar in the page |
+| DDS discovery over loopback | Medium | `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`; if it fails, `rmw_zenoh_cpp` with `zenohd` in the same VM |
+| turtlesim or rqt do not open on Wayland or X11 | Medium | XWayland or Qt variables (`QT_QPA_PLATFORM`); fallback: canvas viewer through the bridge |
+| unkernel changes quickly | Medium | Pinned version and fork in the AAAI-DISIM-UnivAQ organization |
+| Students' machines with little RAM or old browsers | Medium | Check page using `checkSupport()` and tests on lab PCs |
+| The page freezes when the window loses focus | Medium | Suspend set to "After 5 min" on unkernel.dev; equivalent handling in our page |
+
+## Open points
+
+- [ ] Start date of the lab sessions (sets the Phase 0 go/no-go deadline)
+- [ ] Number of students and type of machines (personal laptops or lab PCs, RAM)
+- [ ] An Apple Silicon Mac or an arm64 Linux machine to build the image and apt repository natively (x86 needs QEMU, slower)
+- [x] License: GPL-3.0-or-later
+- [ ] CoppeliaSim with the ZMQ Remote API needs an instance reachable over TCP: without a server, the only option is running it in the VM (x86-64 through box64, unverified and probably slow)
+
+## Current status (2026-12-01)
+
+Files in the repository (not committed yet: the local repository has no commits):
+
+| File | Content |
+| --- | --- |
+| `README.md` | Project introduction, architecture, learning path, roadmap, layout, contributing, credits |
+| `INSTALL.md` | Step-by-step Phase 0 guide on unkernel.dev, measurement table, go/no-go criteria |
+| `install.sh` | Script that automates the Phase 0 setup on a fresh unkernel.dev Debian session (`--zenoh`, `--full`); syntax checked, not yet run on unkernel |
+| `LICENSE` | GNU GPL v3 |
+| `HANDOFF.md` | This file |
+
+Findings so far:
+
+- unkernel.dev boots Debian 13 trixie on aarch64 with 4 CPUs, 2 GiB of memory by default and a 1.5 GiB data disk in OPFS.
+- The rospian README gives a signing key URL that returns 404. The correct key is at `https://rospian.github.io/rospian-repo/public/rospian-archive-keyring.asc`, fingerprint `1DA7 7376 628C 1D73 C385 0854 EFDD 7DE4 DE41 1677`. `INSTALL.md` and `install.sh` already use it.
+- rospian itself is a working example of a static apt repository served from GitHub Pages, which is the same approach planned for Phase 1.
+
+Next steps:
+
+1. Run `install.sh` (or `INSTALL.md` by hand) on a fresh unkernel.dev window with Suspend set to "After 5 min".
+2. Fill in the measurement table in `INSTALL.md` section 9, with 4 CPUs and with `?cpus=1`.
+3. Decide go/no-go for Phase 0.
+4. If go: build the minimal Ubuntu 24.04 arm64 erofs image and the static apt repository (Phase 1).
+
+## Sources
+
+- [unkernel README](https://github.com/pithings/unkernel)
+- [unkernel.dev](https://unkernel.dev)
+- [REP-2000, ROS 2 target platforms](https://reps.openrobotics.org/rep-2000/)
+- [rospian APT repository](https://github.com/rospian/rospian-repo)
+- [ROS 2 Jazzy packages for Debian Trixie arm64 (rospian), ROS Discourse](https://discourse.openrobotics.org/t/native-ros-2-jazzy-debian-packages-for-raspberry-pi-os-debian-trixie-arm64/51965)
+- [ROS2WASM, arXiv 2409.09941](https://arxiv.org/abs/2409.09941)
+- [ROS 2 on the Browser with WebAssembly for Teaching Robotics, ROSCon 2023](https://roscon.ros.org/2023/talks/ROS_2_On_the_Browser_with_WebAssembly_for_Teaching_Robotics.pdf)
