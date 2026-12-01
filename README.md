@@ -62,7 +62,16 @@ Each exercise will ship with instructions, starter code and an automated test.
 
 ## Try it now
 
-Instructions for installing ROS 2 Jazzy on [unkernel.dev](https://unkernel.dev) and running the Phase 0 tests are in [INSTALL.md](INSTALL.md).
+Open https://unkernel.dev/?mem=4096 in a fresh browser window, boot Debian, set **Settings > Session > Suspend** to **"After 5 min"**, then in the Terminal:
+
+```bash
+git -v                      # installs the git client on first use
+git clone https://github.com/AAAI-DISIM-UnivAQ/ROS2-web-venv.git
+cd ROS2-web-venv
+bash install.sh
+```
+
+Step-by-step instructions, the measurements to record and the go/no-go criteria are in [INSTALL.md](INSTALL.md).
 
 Browser requirements: Chrome or Edge 137+, Firefox 153+, Safari 27+ (desktop).
 

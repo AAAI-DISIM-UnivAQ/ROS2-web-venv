@@ -164,7 +164,7 @@ With aarch64 the biggest risk, compiling ROS 2, is gone. Three risks remain to b
 
 ## Current status (2026-12-01)
 
-Files in the repository (not committed yet: the local repository has no commits):
+Files in the repository (committed and pushed to `origin/main`):
 
 | File | Content |
 | --- | --- |
@@ -182,7 +182,7 @@ Findings so far:
 
 Next steps:
 
-1. Run `install.sh` (or `INSTALL.md` by hand) on a fresh unkernel.dev window with Suspend set to "After 5 min".
+1. On a fresh unkernel.dev window (`?mem=4096`, Suspend set to "After 5 min"): `git -v`, `git clone https://github.com/AAAI-DISIM-UnivAQ/ROS2-web-venv.git`, `cd ROS2-web-venv`, `bash install.sh`.
 2. Fill in the measurement table in `INSTALL.md` section 9, with 4 CPUs and with `?cpus=1`.
 3. Decide go/no-go for Phase 0.
 4. If go: build the minimal Ubuntu 24.04 arm64 erofs image and the static apt repository (Phase 1).

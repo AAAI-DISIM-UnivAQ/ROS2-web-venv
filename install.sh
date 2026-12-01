@@ -29,7 +29,7 @@ for arg in "$@"; do
   case "$arg" in
     --zenoh) WITH_ZENOH=1 ;;
     --full)  WITH_FULL=1; WITH_ZENOH=1 ;;
-    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done

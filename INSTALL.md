@@ -16,17 +16,15 @@ References:
 
 1. Open a fresh window on https://unkernel.dev/?mem=4096 and boot Debian.
 2. In Settings set **Session > Suspend** to **"After 5 min"**.
-3. Copy the script into the VM. While the repository is private, paste it in the Terminal:
+3. Get the repository into the VM. `git -v` makes the page install the git client on first use, then clone:
 
    ```bash
-   cat > install.sh      # paste the content of install.sh, then press Ctrl-D
+   git -v
+   git clone https://github.com/AAAI-DISIM-UnivAQ/ROS2-web-venv.git
+   cd ROS2-web-venv
    ```
 
-   Once the repository is public:
-
-   ```bash
-   curl -fsSLO https://raw.githubusercontent.com/AAAI-DISIM-UnivAQ/ROS2-web-venv/main/install.sh
-   ```
+   If the clone fails (for example while the repository is private), paste the script instead: `cat > install.sh`, paste, then Ctrl-D.
 
 4. Run it:
 
