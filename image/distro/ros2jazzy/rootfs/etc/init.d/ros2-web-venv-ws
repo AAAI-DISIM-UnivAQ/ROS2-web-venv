@@ -1,0 +1,24 @@
+#!/bin/sh
+### BEGIN INIT INFO
+# Provides:          ros2-web-venv-ws
+# Required-Start:    $local_fs
+# Required-Stop:
+# Default-Start:     2 3 4 5
+# Default-Stop:
+# Short-Description: student ROS 2 workspace on the data disk
+# Description:       unkernel mounts the persistent data disk on /data owned
+#                    by root. Create /data/ws for the default user (uid 1000),
+#                    so the workspace survives reloads and new image versions.
+### END INIT INFO
+
+case "$1" in
+  start)
+    if grep -q ' /data ' /proc/mounts 2>/dev/null; then
+      mkdir -p /data/ws/src
+      [ "$(stat -c %u /data/ws)" = 1000 ] || chown -R 1000:1000 /data/ws
+    fi
+    ;;
+  stop|restart|force-reload|status) ;;
+  *) echo "Usage: $0 start" >&2; exit 3 ;;
+esac
+exit 0

@@ -205,6 +205,7 @@ Files in the repository (committed and pushed to `origin/main`):
 | `LICENSE` | GNU GPL v3 |
 | `HANDOFF.md` | This file |
 | `image/` | Phase 1 image build (`build.sh`, `inner-build.sh`, `Dockerfile.builder`, `distro/ros2jazzy/`); first successful build 2026-12-02 |
+| `.github/workflows/pages.yml` | Pages deploy: page + image from the newest Release (not yet run) |
 | `web/image-sources.js` | Image name/version and mirror list, with the URL resolver |
 
 Phase 0 results (2026-12-02, unkernel.dev, Debian 13, rospian, `install.sh`):
@@ -249,7 +250,7 @@ Phase 1, next steps:
 1. Confirm services and actions on turtlesim (INSTALL.md section 6) and record `ros2 topic hz /turtle1/pose`.
 2. ~~Run `image/build.sh`~~ done 2026-12-02 (see results above).
 3. ~~Boot the image locally and start turtlesim~~ done 2026-12-02 in the browser (local page). Still to do: talker/listener, services and actions timing.
-4. Pick the mirrors from the measured size (Pages artifact, R2, Hugging Face); verify Range and CORS from each; fill in `web/image-sources.js`.
+4. Hosting: Pages artifact chosen. `.github/workflows/pages.yml` (written 2026-12-02, not yet run) takes the image from the newest GitHub Release, builds unkernel's page with `PAGE_BASE` and coi-serviceworker, deploys to Pages. To verify on the first run: Range reads of the 312 MiB file from Pages, 4 CPUs through coi-serviceworker, first-start time.
 5. Minimal page that boots the image through `resolveImageUrl()` with `coi-serviceworker`, to check 4 CPUs and first-start time.
 
 Findings so far:

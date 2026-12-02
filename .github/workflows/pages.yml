@@ -1,0 +1,77 @@
+# Publish the browser environment on GitHub Pages.
+#
+# The ROS 2 image is NOT built here (that is image/build.sh, on the
+# instructor's machine). It comes from the newest GitHub Release of this
+# repository, which must carry three assets from image/out/:
+#   ros2jazzy-<version>.erofs, ros2jazzy-<version>.erofs.sha256, distros.json
+# This workflow builds unkernel's page around it (image/build.sh --page, in
+# the same builder container, at the same pinned unkernel commit), checks the
+# image's sha256 and deploys page + image to Pages.
+#
+# One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
+
+name: Pages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag with the image (empty: the newest release)"
+        required: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space (unkernel's build needs ~20 GB)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          docker system prune -af >/dev/null
+          df -h /
+
+      - name: Download the image from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          mkdir -p image/out
+          gh release download ${TAG:+"$TAG"} --repo "$GITHUB_REPOSITORY" --dir image/out \
+            --pattern 'ros2jazzy-*.erofs' --pattern 'ros2jazzy-*.erofs.sha256' --pattern 'distros.json'
+          cd image/out
+          ls -l
+          [ "$(ls ros2jazzy-*.erofs | wc -l)" = 1 ] || { echo "the release must carry exactly one ros2jazzy-*.erofs" >&2; exit 1; }
+          sha256sum -c ros2jazzy-*.erofs.sha256
+
+      - name: Build the page (builder container)
+        env:
+          PAGE_BASE: /${{ github.event.repository.name }}/
+          COI_SW: "1"
+        run: image/build.sh --page
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: image/out/page
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
