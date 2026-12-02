@@ -161,7 +161,7 @@ Expected: the listener prints `I heard: [Hello World: N]` about once per second.
 
 ### If the listener receives nothing: try Zenoh
 
-DDS discovery over loopback may not work. The alternative is a Zenoh router in the same VM:
+In Phase 0 Fast DDS worked over loopback (2026-12-02), so this is only a fallback. If DDS discovery fails, use a Zenoh router in the same VM:
 
 ```bash
 sudo apt-get install -y ros-jazzy-rmw-zenoh-cpp

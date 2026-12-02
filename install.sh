@@ -182,21 +182,24 @@ echo "TIME ros2 pkg list: $((SECONDS - T0))s ($NPKG packages)" >> "$LOG"
 
 PUBSUB="FAIL"
 if [[ "$AVAILABLE" == *demo-nodes-py* ]]; then
-  echo "    starting talker, waiting up to 90s for a /chatter message..."
+  echo "    starting talker, waiting up to 240s for a /chatter message..."
+  echo "    (ros2 CLI startup alone takes about a minute under emulation)"
   T0=$SECONDS
-  ros2 run demo_nodes_py talker >/tmp/talker.log 2>&1 &
+  # setsid: own process group, so the talker child is stopped together with ros2 run
+  setsid ros2 run demo_nodes_py talker >/tmp/talker.log 2>&1 &
   TALKER=$!
-  if timeout 90 ros2 topic echo --once /chatter >/tmp/echo.log 2>&1; then
+  if timeout 240 ros2 topic echo --once /chatter >/tmp/echo.log 2>&1; then
     PUBSUB="OK"
     echo "    pub/sub OK, first message after $((SECONDS - T0))s:"
     sed 's/^/      /' /tmp/echo.log | head -3
   else
-    warn "no /chatter message within 90s with the default RMW (Fast DDS)."
-    warn "Try Zenoh: bash install.sh --zenoh, then see INSTALL.md section 4."
+    warn "no /chatter message within 240s with the default RMW (Fast DDS)."
+    warn "ROS 2 CLI startup is slow: run talker and listener by hand (INSTALL.md section 4) before trying Zenoh."
   fi
   echo "PUBSUB=$PUBSUB time=$((SECONDS - T0))s" >> "$LOG"
-  kill "$TALKER" 2>/dev/null || true
+  kill -- -"$TALKER" 2>/dev/null || kill "$TALKER" 2>/dev/null || true
   wait "$TALKER" 2>/dev/null || true
+  pkill -f "demo_nodes_py/talker" 2>/dev/null || true   # make sure no talker is left running
 fi
 
 # ---------------------------------------------------------------------------

@@ -64,7 +64,7 @@ Student's browser (cross-origin isolated with coi-serviceworker)
   unkernel VM: Linux kernel in WASM, aarch64 user space, up to 4 CPUs
     Ubuntu 24.04 arm64, official ROS 2 Jazzy, no Internet access
     ros_web_bridge (rclpy, JSON over vsock) | turtlesim (Qt on Wayland, GL) | student nodes (rclpy) | ros2 CLI, colcon
-    RMW over loopback: Fast DDS LOCALHOST only, local Zenoh as the alternative
+    RMW over loopback: Fast DDS LOCALHOST only (verified in Phase 0)
 ```
 
 The page loads one complete erofs image with everything preinstalled. unkernel mounts it read-only and reads it lazily with Range requests, so a student downloads only the blocks that are actually used, and the browser cache keeps them. Nobody runs `apt` and nothing has to be installed on first start.
@@ -172,7 +172,7 @@ With aarch64 the biggest risk, compiling ROS 2, is gone. Three risks remain to b
 | Slow Python and rclpy: interpreted startup, floating point always interpreted | High | Measure in Phase 0; 4 CPUs with coi-serviceworker; low rates (10-30 Hz); snapshot of a booted VM if the disks allow it |
 | Complete image too large for Pages (about 1 GB per site, 100 MB per git file) | Medium | Only the packages the exercises need, docs stripped, compressed erofs; Pages artifact deploy, then chunks, then R2 or Hugging Face |
 | Slow first start while blocks are downloaded | Medium | Range reads fetch only what is used; browser cache for later starts; measure in Phase 1 |
-| DDS discovery over loopback | Medium | `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`; if it fails, `rmw_zenoh_cpp` with `zenohd` in the same VM |
+| DDS discovery over loopback | Resolved | Verified in Phase 0: Fast DDS with `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` works inside the VM |
 | turtlesim or rqt do not open on Wayland or X11 | Medium | XWayland or Qt variables (`QT_QPA_PLATFORM`); fallback: canvas viewer through the bridge |
 | unkernel changes quickly | Medium | Pinned version and fork in the AAAI-DISIM-UnivAQ organization |
 | Students' machines with little RAM or old browsers | Medium | Check page using `checkSupport()` and tests on lab PCs |
@@ -197,6 +197,24 @@ Files in the repository (committed and pushed to `origin/main`):
 | `install.sh` | Script that automates the Phase 0 setup on a fresh unkernel.dev Debian session (`--zenoh`, `--full`); syntax checked, not yet run on unkernel |
 | `LICENSE` | GNU GPL v3 |
 | `HANDOFF.md` | This file |
+
+Phase 0 results (2026-12-02, unkernel.dev, Debian 13, rospian, `install.sh`):
+
+| Measurement | Value |
+| --- | --- |
+| Full `install.sh` run (ros-base, demo nodes, turtlesim, graphics) | 7094 s (about 2 h) |
+| ROS 2 packages visible to `ros2 pkg list` | 195 |
+| `ros2 pkg list` startup | 63 s |
+| `install.sh` pub/sub smoke test | FAIL: no message within the 90 s timeout |
+| Talker and listener started by hand (INSTALL.md section 4) | Working with the default RMW, Fast DDS (`RMW_IMPLEMENTATION` empty); `ros2 topic hz /chatter` about 2.0 Hz, period 0.31-0.68 s |
+| turtlesim | Not tested yet |
+
+Reading of the results:
+
+- The 2-hour install confirms the decision to ship a complete prebuilt image.
+- ROS 2 CLI commands take about a minute to start under emulation, so the 90 s smoke-test timeout was too short. `install.sh` now waits 240 s.
+- The demo talker publishes at 1 Hz, so 2.0 Hz with periods alternating around 0.3 and 0.7 s points to two talkers publishing: most likely the background talker of the smoke test was still alive (killing `ros2 run` did not stop its child). `install.sh` now starts it in its own process group and stops it fully. To confirm with `ros2 node list` (two `/talker` entries).
+- **Fast DDS works inside the VM** with `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`: Zenoh is not needed for communication between nodes in the same VM. It stays an option only for reaching external robots later.
 
 Findings so far:
 
