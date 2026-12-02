@@ -1,0 +1,43 @@
+# macOS
+.DS_Store
+._*
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Node / web app (web/)
+node_modules/
+dist/
+.vite/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Python (bridge/, exercises/)
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# ROS 2 / colcon workspaces
+build/
+install/
+log/
+
+# Image build outputs (image/): built locally or in CI, never committed
+*.erofs
+*.img
+*.ext4
+*.tar
+*.snap
+image/out/
+
+# Local unkernel caches and Phase 0 exports
+.unkernel/
+ros2-install.log
+
+# Secrets
+.env
