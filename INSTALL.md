@@ -2,7 +2,7 @@
 
 Goal: check within a few hours whether ROS 2 Jazzy, rclpy and turtlesim work inside unkernel in the browser, and collect the measurements for the go/no-go decision.
 
-This test uses the **Debian 13 (trixie) arm64** image that unkernel.dev already provides, plus the community **rospian** repository (ROS 2 Jazzy for Debian Trixie arm64, hosted on GitHub Pages). The final product will use Ubuntu 24.04 with the official packages. Here the only question is whether the environment holds up.
+This test uses the **Debian 13 (trixie) arm64** image that unkernel.dev already provides, plus the community **rospian** repository (ROS 2 Jazzy for Debian Trixie arm64, hosted on GitHub Pages). The final product will use Ubuntu 24.04 with the official packages, shipped as a complete prebuilt image: students will not run this install. Here the only question is whether the environment holds up.
 
 References:
 - unkernel: https://github.com/pithings/unkernel

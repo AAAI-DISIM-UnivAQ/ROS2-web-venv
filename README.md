@@ -13,7 +13,7 @@ The environment is built on [unkernel](https://github.com/pithings/unkernel), a 
 
 ```
 GitHub Pages (static files)
-  └─ web app + arm64 Linux image + apt repository with ROS 2 Jazzy
+  └─ web app + complete arm64 Linux image with ROS 2 Jazzy preinstalled
         │
 Student's browser
   ├─ terminal, editor, Wayland windows (turtlesim, rqt)
@@ -55,7 +55,7 @@ Each exercise will ship with instructions, starter code and an automated test.
 | Phase | Scope |
 | --- | --- |
 | 0. Feasibility | ROS 2 Jazzy, rclpy and turtlesim on unkernel; performance measurements |
-| 1. Image and hosting | Minimal Ubuntu arm64 image and a static apt repository on GitHub Pages |
+| 1. Image and hosting | Complete Ubuntu 24.04 arm64 image with ROS 2 Jazzy and all exercise dependencies, hosted statically |
 | 2. Workbench | Terminal, editor, windows, loading and checking exercises |
 | 3. Exercises and testing | Exercises 1-9, pilot with students |
 | 4. Simulation | Gazebo in the VM or a 2D simulator in JavaScript |
@@ -80,15 +80,14 @@ Browser requirements: Chrome or Edge 137+, Firefox 153+, Safari 27+ (desktop).
 ```
 web/         web app (terminal, editor, windows)
 bridge/      rclpy node linking the VM to the page over vsock
-image/       build of the Ubuntu 24.04 arm64 image (erofs)
-apt-repo/    static apt repository with the ROS 2 packages
+image/       build of the complete Ubuntu 24.04 arm64 + ROS 2 Jazzy image (erofs)
 exercises/   exercises with instructions, starter code and tests
 sim/         simulation (phase 4)
 ```
 
 ## Contributing
 
-Students of the course can contribute through pull requests, mainly to `exercises/` and `web/`. Every PR must pass the automated tests. Changes to `image/` and `apt-repo/` are reserved to the instructors.
+Students of the course can contribute through pull requests, mainly to `exercises/` and `web/`. Every PR must pass the automated tests. Changes to `image/` are reserved to the instructors.
 
 ## Credits
 

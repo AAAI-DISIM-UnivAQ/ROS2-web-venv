@@ -5,7 +5,7 @@ Source plan document: https://claude.ai/artifact/QVJ6uHPycSyBbKERFk9Bjv
 
 ## Summary
 
-Run the official ROS 2 Jazzy arm64 packages (Ubuntu 24.04, Tier 1) inside [unkernel](https://github.com/pithings/unkernel), which runs unmodified aarch64 Linux binaries in the browser. Everything is served as static files from GitHub Pages, with one VM per student. ROS 2 is not compiled: the image is assembled with `apt`. The first teaching milestone is the original turtlesim, opened as a window in the page, with Python exercises.
+Run the official ROS 2 Jazzy arm64 packages (Ubuntu 24.04, Tier 1) inside [unkernel](https://github.com/pithings/unkernel), which runs unmodified aarch64 Linux binaries in the browser. Everything is served as static files from GitHub Pages, with one VM per student. ROS 2 is not compiled. A complete read-only image (Ubuntu 24.04 arm64, ROS 2 Jazzy and everything the exercises need) is built once with `apt` and served as is, so no student installs anything. The first teaching milestone is the original turtlesim, opened as a window in the page, with Python exercises.
 
 ### Constraints agreed with the instructor
 
@@ -19,7 +19,7 @@ Run the official ROS 2 Jazzy arm64 packages (Ubuntu 24.04, Tier 1) inside [unker
 
 ### Direct consequences
 
-- Without a server there is no Wisp proxy, so the VM has no Internet access. The ROS packages and their dependencies live in a static apt repository on the same GitHub Pages site; the SDK's `fetchRoutes` redirects `apt` to that URL.
+- Without a server there is no Wisp proxy, so the VM has no Internet access. It needs none: ROS 2, turtlesim, rqt, colcon and the exercise dependencies are already in the read-only image. The only writes are the student's, on the OPFS data disk.
 - With Python only, nobody compiles C++ in the browser, which lowers the performance risk considerably.
 - unkernel opens Wayland and X11 apps as page windows, with OpenGL on WebGL2, so the original turtlesim (Qt) should run as is. To be verified in Phase 0. Fallback: a canvas viewer fed through a bridge.
 - Gazebo becomes worth trying (virtual GPU, up to 4 CPUs), but floating point always runs on the interpreter, so it will be slow. Phase 4 tests it; if it cannot keep up, a 2D JavaScript simulator connected through topics replaces it.
@@ -32,10 +32,10 @@ unkernel runs a Linux 7.x kernel compiled to WebAssembly and unmodified **aarch6
 | Topic | Verified state (README, 2026-12-01) | Effect on the plan |
 | --- | --- | --- |
 | Guest architecture | aarch64 ARMv8.0-A with FP, AdvSIMD, LSE atomics; JIT to WASM | Distribution arm64 packages usable as they are |
-| ROS 2 binaries | Jazzy has official arm64 packages for Ubuntu 24.04 (Tier 1); a community repository (rospian) exists for Debian 13 | No compilation: install with `apt` |
-| Distribution | Alpine 3.24 and Debian 13 ready; systemd also boots Ubuntu 26.10; new distributions are added as erofs images | Minimal Ubuntu 24.04 arm64 image built by us |
-| Disk images | erofs distro image read lazily with Range requests; changes on a persistent data disk in OPFS or IndexedDB | Small base on Pages, persistent workspace |
-| Network | Outbound TCP only (host sockets or Wisp); UDP only for DHCP and DNS; no IPv6, no inbound connections; `fetchRoutes` redirects HTTP URLs; tailnet option | apt served from Pages; RMW over loopback; tailnet to reach robots later |
+| ROS 2 binaries | Jazzy has official arm64 packages for Ubuntu 24.04 (Tier 1); a community repository (rospian) exists for Debian 13 | No compilation: packages installed with `apt` when the image is built |
+| Distribution | Alpine 3.24 and Debian 13 ready; systemd also boots Ubuntu 26.10; new distributions are added as erofs images | Complete Ubuntu 24.04 arm64 image built by us |
+| Disk images | erofs distro image read lazily with Range requests; changes on a persistent data disk in OPFS or IndexedDB | Complete image read on demand, only the blocks used; persistent workspace |
+| Network | Outbound TCP only (host sockets or Wisp); UDP only for DHCP and DNS; no IPv6, no inbound connections; `fetchRoutes` redirects HTTP URLs; tailnet option | No network needed at runtime; RMW over loopback; tailnet to reach robots later |
 | CPU | Up to 4 CPUs on the page, only when the page is cross-origin isolated; otherwise 1 | On Pages, `coi-serviceworker` is needed to get COOP/COEP |
 | Graphics | Wayland and X11 windows in the page; Mesa on WebGL2, Vulkan on WebGPU | turtlesim, rqt and maybe RViz2 as native apps |
 | JS-guest bridge | vsock, pty through `spawn()`, `exec()`, shm, host commands, 9p mounts | Terminal, data bridge, exercise loading |
@@ -51,15 +51,15 @@ Each student runs an unkernel VM in their own browser tab. GitHub Pages only ser
 
 ```
 GitHub Pages
-  web app, minimal Ubuntu 24.04 arm64 erofs image,
-  apt repository with ROS 2 Jazzy arm64 (every file under 100 MB)
-        |  Range reads; apt through fetchRoutes on first start
+  web app + complete erofs image: Ubuntu 24.04 arm64, ROS 2 Jazzy,
+  turtlesim, rqt, colcon, exercise dependencies (hosting: see below)
+        |  Range reads: only the blocks actually used are downloaded
         v
 Student's browser (cross-origin isolated with coi-serviceworker)
   Terminal (xterm.js, ros2)  Editor (CodeMirror, .py)  App windows (Wayland: turtlesim, rqt)  Exercises
         |
-  unkernel JS SDK: createKernel, vsock, spawn on pty, fetchRoutes, persistent data disk in OPFS
-        |  vsock, pty, Wayland, HTTP to the page
+  unkernel JS SDK: createKernel, vsock, spawn on pty, persistent data disk in OPFS
+        |  vsock, pty, Wayland
         v
   unkernel VM: Linux kernel in WASM, aarch64 user space, up to 4 CPUs
     Ubuntu 24.04 arm64, official ROS 2 Jazzy, no Internet access
@@ -67,9 +67,34 @@ Student's browser (cross-origin isolated with coi-serviceworker)
     RMW over loopback: Fast DDS LOCALHOST only, local Zenoh as the alternative
 ```
 
-GitHub Pages holds three things: the web app; a minimal Ubuntu 24.04 arm64 erofs image, read lazily with Range requests; and a static apt repository with the arm64 `ros-jazzy-*` packages and their dependencies, every file under 100 MB. On first start `apt` installs ROS onto the OPFS data disk, going through `fetchRoutes` to the page itself. From the second start everything is local.
+The page loads one complete erofs image with everything preinstalled. unkernel mounts it read-only and reads it lazily with Range requests, so a student downloads only the blocks that are actually used, and the browser cache keeps them. Nobody runs `apt` and nothing has to be installed on first start.
 
-The terminal uses `spawn()` on a pty, so it is a real bash with `ros2`. turtlesim and rqt open as Wayland windows of the page. The bridge is a small rclpy node that forwards over vsock the data the page shows outside the windows, such as exercise status. The student's workspace lives on the data disk, separate from the image; a button exports and imports it as a zip.
+The student's workspace lives in `/data/ws` on the OPFS data disk, outside the image's overlay, so it survives a new image version.
+
+The terminal uses `spawn()` on a pty, so it is a real bash with `ros2`. turtlesim and rqt open as Wayland windows of the page. The bridge is a small rclpy node that forwards over vsock the data the page shows outside the windows, such as exercise status. A button exports and imports the workspace as a zip.
+
+## Complete image: build and hosting
+
+**Content.** Ubuntu 24.04 arm64 with `ros-jazzy-ros-base`, `ros-jazzy-demo-nodes-py`, `ros-jazzy-turtlesim`, `ros-jazzy-rqt`, `ros-jazzy-rqt-graph`, `ros-jazzy-turtle-tf2-py`, `ros-jazzy-rmw-zenoh-cpp`, `python3-colcon-common-extensions`, `python3-pytest`, Mesa and the Qt Wayland plugin. Docs, man pages and apt caches are removed to save space.
+
+**Build.** On an Apple Silicon Mac, natively in arm64:
+
+1. `docker build --platform linux/arm64` from `ubuntu:24.04`, with the official ROS 2 apt repository and the packages above.
+2. `docker export` of the container to a rootfs.
+3. `mkfs.erofs` with compression (lz4hc or zstd), following unkernel's `guest/README.md` on how to add a distro.
+4. Boot test with `npx unkernel` before publishing.
+
+Each image gets a version in its name (for example `ros2-jazzy-2026.1.erofs`). A new version gets a fresh overlay, while `/data/ws` stays as it is.
+
+**Hosting.** The compressed image will likely be several hundred MB; the real size is measured in Phase 1. That is above the 100 MB per-file limit for files committed to git. Options, in order of preference:
+
+1. **Pages deployed from GitHub Actions** (`upload-pages-artifact`): the image is a build artifact, not committed to git, so the 100 MB git limit does not apply, but the site limit of about 1 GB does. To verify: any per-file limit of the Pages deployment, and Range support on large files.
+2. **Chunks under 100 MB** read through a small custom block device in the page (the SDK accepts any `BlockDevice`). To verify: that the root image can be given as a `BlockDevice` and not only as a URL.
+3. **Static object storage with CORS and Range** (for example Cloudflare R2 or Hugging Face): still no server to run, but outside GitHub Pages.
+
+Git LFS is not an option: GitHub Pages does not serve LFS files.
+
+**Exporting the disk from unkernel.dev is not a substitute.** Settings can export the data disk, but it only holds the overlay changes on top of unkernel.dev's own Debian image, which changes often, and importing it elsewhere is not documented. It is fine as a backup of a Phase 0 session, not for distribution.
 
 ## Phases, timing and go/no-go
 
@@ -78,7 +103,7 @@ About 5-7 weeks of work to reach the classroom with turtlesim and exercises 1-9.
 | Phase | Duration (estimate) | Content | Gate at the end |
 | --- | --- | --- | --- |
 | 0. Feasibility | 1-2 weeks | On unkernel.dev (Debian 13): apt install of ROS 2 Jazzy, turtlesim in a window, measurements. Minimal Ubuntu 24.04 arm64 erofs image booted locally with `npx unkernel`. rclpy talker and listener; boot time, RAM, CPUs with and without isolation. No ROS 2 compilation. | **Go/no-go:** rclpy and turtlesim run in the browser. If not, plan B. |
-| 1. Image and hosting | 1-2 weeks | Static apt repository with arm64 `ros-jazzy-*` and dependencies, files under 100 MB. `fetchRoutes` to Pages, install on the OPFS disk, `coi-serviceworker`. GitHub Actions workflow to deploy the page. | |
+| 1. Complete image and hosting | 1-2 weeks | Complete Ubuntu 24.04 arm64 erofs image with ROS 2 Jazzy and all exercise dependencies, built on the Mac. Measure its size, choose the hosting option, verify Range reads. `coi-serviceworker`. GitHub Actions workflow to deploy the page. | Image boots from the hosted URL; turtlesim starts with no install |
 | 2. Workbench | 1-2 weeks | Terminal, editor, Wayland windows, exercise loading. `ros_web_bridge` over vsock to check exercises. | Exercises 1-4 completed on a lab PC |
 | 3. Exercises and testing | 2 weeks | Exercises 1-9 with pytest tests and a Check button. Pilot with 3-5 students on Chrome and Firefox. PR template and CI for student contributions. | Release to the course; the repository becomes public |
 | 4. Simulation | after release | Gazebo in the VM; if too slow, a 2D JavaScript simulator. Exercise 10: `/cmd_vel`, `/odom`, `/scan` on a mobile robot. | |
@@ -124,30 +149,29 @@ A single repository, `ROS2-web-venv`: GitHub Actions publishes the page to Pages
 ROS2-web-venv/
   web/            # Vite + TypeScript app: terminal, CodeMirror editor, Wayland windows
   bridge/         # ros_web_bridge (Python, guest): rclpy <-> JSON over vsock
-  image/          # arm64 Dockerfile, minimal Ubuntu 24.04 rootfs -> erofs (erofs-utils)
-  apt-repo/       # script that downloads arm64 ros-jazzy-* + dependencies and builds the static repo
+  image/          # arm64 Dockerfile: complete Ubuntu 24.04 + ROS 2 Jazzy rootfs -> erofs (erofs-utils)
   exercises/      # 01-cli ... 10-mobile: instructions, starter code, pytest tests
   sim/            # phase 4: Gazebo launch or 2D JavaScript simulator
   vendor/unkernel # pinned version (locked npm package and fork)
-  .github/        # workflows: web build + Pages deploy; image and apt repo build
+  .github/        # workflows: web build + Pages deploy with the image as an artifact
 ```
 
 Rules for student pull requests:
 
 - Contributions mostly target `exercises/` and `web/`. PR template with a checklist: green pytest run and a screenshot.
 - CI on every PR: lint, bridge tests in Node with headless unkernel, a VM smoke boot with one exercise.
-- `image/` and `apt-repo/` are reserved to the instructor: changing them invalidates the installs already on students' disks.
+- `image/` is reserved to the instructor: every change produces a new image version. Students' workspaces in `/data/ws` are not affected.
 - Licenses: the project is GPL-3.0-or-later; unkernel's kernel and emulator are GPL-2.0 and its JS SDK is MIT; ROS 2 is mostly Apache-2.0.
 
 ## Risks
 
-With aarch64 the biggest risk, compiling ROS 2, is gone. Three risks remain to be measured in Phase 0: speed of Python and rclpy under emulation, size of the apt repository on Pages, and turtlesim behaviour on Wayland.
+With aarch64 the biggest risk, compiling ROS 2, is gone. Three risks remain to be measured: speed of Python and rclpy under emulation, size and hosting of the complete image, and turtlesim behaviour on Wayland.
 
 | Risk | Impact | Mitigation |
 | --- | --- | --- |
 | Slow Python and rclpy: interpreted startup, floating point always interpreted | High | Measure in Phase 0; 4 CPUs with coi-serviceworker; low rates (10-30 Hz); snapshot of a booted VM if the disks allow it |
-| apt repository too large for Pages (about 1 GB per site, 100 MB per file) | Medium | Only `ros-jazzy-ros-base`, `turtlesim`, `rqt`, `turtle-tf2-py` and dependencies; measure the size in Phase 1 |
-| Slow first install (apt under emulation) | Medium | Happens once, then persists in OPFS; progress bar in the page |
+| Complete image too large for Pages (about 1 GB per site, 100 MB per git file) | Medium | Only the packages the exercises need, docs stripped, compressed erofs; Pages artifact deploy, then chunks, then R2 or Hugging Face |
+| Slow first start while blocks are downloaded | Medium | Range reads fetch only what is used; browser cache for later starts; measure in Phase 1 |
 | DDS discovery over loopback | Medium | `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`; if it fails, `rmw_zenoh_cpp` with `zenohd` in the same VM |
 | turtlesim or rqt do not open on Wayland or X11 | Medium | XWayland or Qt variables (`QT_QPA_PLATFORM`); fallback: canvas viewer through the bridge |
 | unkernel changes quickly | Medium | Pinned version and fork in the AAAI-DISIM-UnivAQ organization |
@@ -158,7 +182,7 @@ With aarch64 the biggest risk, compiling ROS 2, is gone. Three risks remain to b
 
 - [ ] Start date of the lab sessions (sets the Phase 0 go/no-go deadline)
 - [ ] Number of students and type of machines (personal laptops or lab PCs, RAM)
-- [ ] An Apple Silicon Mac or an arm64 Linux machine to build the image and apt repository natively (x86 needs QEMU, slower)
+- [ ] An Apple Silicon Mac or an arm64 Linux machine to build the complete image natively (x86 needs QEMU, slower)
 - [x] License: GPL-3.0-or-later
 - [ ] CoppeliaSim with the ZMQ Remote API needs an instance reachable over TCP: without a server, the only option is running it in the VM (x86-64 through box64, unverified and probably slow)
 
@@ -178,14 +202,15 @@ Findings so far:
 
 - unkernel.dev boots Debian 13 trixie on aarch64 with 4 CPUs, 2 GiB of memory by default and a 1.5 GiB data disk in OPFS.
 - The rospian README gives a signing key URL that returns 404. The correct key is at `https://rospian.github.io/rospian-repo/public/rospian-archive-keyring.asc`, fingerprint `1DA7 7376 628C 1D73 C385 0854 EFDD 7DE4 DE41 1677`. `INSTALL.md` and `install.sh` already use it.
-- rospian itself is a working example of a static apt repository served from GitHub Pages, which is the same approach planned for Phase 1.
+- The manual install on unkernel.dev is slow, which is why the final product ships a complete prebuilt image instead of installing on first start.
+- Exporting the unkernel.dev data disk is not a way to share the install: see "Complete image: build and hosting".
 
 Next steps:
 
 1. On a fresh unkernel.dev window (`?mem=4096`, Suspend set to "After 5 min"): `git -v`, `git clone https://github.com/AAAI-DISIM-UnivAQ/ROS2-web-venv.git`, `cd ROS2-web-venv`, `bash install.sh`.
 2. Fill in the measurement table in `INSTALL.md` section 9, with 4 CPUs and with `?cpus=1`.
 3. Decide go/no-go for Phase 0.
-4. If go: build the minimal Ubuntu 24.04 arm64 erofs image and the static apt repository (Phase 1).
+4. If go: build the complete Ubuntu 24.04 arm64 erofs image, measure its size and choose the hosting (Phase 1).
 
 ## Sources
 
