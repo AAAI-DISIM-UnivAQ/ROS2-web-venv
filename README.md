@@ -13,12 +13,13 @@ The environment is built on [unkernel](https://github.com/pithings/unkernel), a 
 
 ```
 GitHub Pages (static files)
-  └─ web app + complete arm64 Linux image with ROS 2 Jazzy preinstalled
+  └─ web app; one complete arm64 Linux image with ROS 2 Jazzy preinstalled,
+     served from a list of mirrors
         │
 Student's browser
   ├─ terminal, editor, Wayland windows (turtlesim, rqt)
   └─ unkernel: Linux in WASM, up to 4 CPUs, persistent disk in the browser
-        └─ Ubuntu 24.04 arm64 + ROS 2 Jazzy: Python nodes (rclpy), ros2 CLI, colcon
+        └─ Debian 13 arm64 + ROS 2 Jazzy: Python nodes (rclpy), ros2 CLI, colcon
 ```
 
 Main choices:
@@ -26,8 +27,8 @@ Main choices:
 | Layer | Choice |
 | --- | --- |
 | Kernel | unkernel (Linux 7.x in WebAssembly, aarch64 user space) |
-| Distribution | Ubuntu 24.04 arm64 (Debian 13 for the first tests) |
-| ROS 2 | Jazzy Jalisco, official arm64 packages |
+| Distribution | Debian 13 arm64 (unkernel's distro), one image for macOS, Windows and Linux students |
+| ROS 2 | Jazzy Jalisco, arm64 packages from [rospian](https://rospian.github.io/rospian-repo) |
 | Exercise language | Python (rclpy) |
 | Middleware | Fast DDS over loopback; local Zenoh as the alternative |
 | Simulation | turtlesim first, then Gazebo or a 2D simulator |
@@ -55,7 +56,7 @@ Each exercise will ship with instructions, starter code and an automated test.
 | Phase | Scope |
 | --- | --- |
 | 0. Feasibility | ROS 2 Jazzy, rclpy and turtlesim on unkernel; performance measurements |
-| 1. Image and hosting | Complete Ubuntu 24.04 arm64 image with ROS 2 Jazzy and all exercise dependencies, hosted statically |
+| 1. Image and hosting | Complete Debian 13 arm64 image with ROS 2 Jazzy and all exercise dependencies, hosted statically on mirrors (in progress: [image/](image/README.md)) |
 | 2. Workbench | Terminal, editor, windows, loading and checking exercises |
 | 3. Exercises and testing | Exercises 1-9, pilot with students |
 | 4. Simulation | Gazebo in the VM or a 2D simulator in JavaScript |
@@ -73,14 +74,14 @@ bash install.sh
 
 Step-by-step instructions, the measurements to record and the go/no-go criteria are in [INSTALL.md](INSTALL.md).
 
-Browser requirements: Chrome or Edge 137+, Firefox 153+, Safari 27+ (desktop).
+Browser requirements: Chrome or Edge 137+ (recommended), Firefox 153+, Safari 27+ (desktop). On Firefox the persistent disk does not work yet: the workspace is kept in memory and lost on reload.
 
 ## Planned repository layout
 
 ```
 web/         web app (terminal, editor, windows)
 bridge/      rclpy node linking the VM to the page over vsock
-image/       build of the complete Ubuntu 24.04 arm64 + ROS 2 Jazzy image (erofs)
+image/       build of the complete Debian 13 arm64 + ROS 2 Jazzy image (erofs)
 exercises/   exercises with instructions, starter code and tests
 sim/         simulation (phase 4)
 ```
